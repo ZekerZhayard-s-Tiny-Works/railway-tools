@@ -576,15 +576,32 @@ export class Router {
 
   /**
    * 给定最早出发时刻，返回全部并列最快（到达时刻同为最早）的方案。
-   * 状态与 Java 版 Router 完全一致：车站 × 所在走廊 × 是否刚换乘到站台。
+   * 并列最早到达时取最晚出发的方案（同样最早到达就不必更早到站台，尽量少等车）。
+   */
+  routeDepartAll(fromGid, toGid, startSec) {
+    if (fromGid === toGid) return [{ startSec, boardSec: startSec, arriveSec: startSec, rows: [] }];
+    const first = this.collectAll(fromGid, toGid, startSec);
+    if (first.plans.length === 0) return [];
+    // 以 A* 为期限二分出最晚出发时刻（与单选 routeDepart 同一逻辑），再从该时刻重新枚举并列方案：
+    // 「多等一班车也能同一时刻到达」的方案不在「各站最早到达」子图上，必须换出发点重算
+    const probe = this.routeArrive(fromGid, toGid, first.minArrive);
+    const maxBoard = Math.max(...first.plans.map((p) => p.boardSec));
+    if (probe && probe.boardSec > maxBoard) {
+      const later = this.collectAll(fromGid, toGid, probe.boardSec);
+      // 展示用的出发时刻仍取用户查询的时刻
+      return later.plans.map((p) => ({ ...p, startSec }));
+    }
+    return first.plans;
+  }
+
+  /**
+   * routeDepartAll 的内部实现：给定查询出发时刻，
    * 阶段一按 (时间, 换乘候车余量, 换乘次数) 字典序求各状态最优代价；
    * 阶段二只在「沿紧边前进不推迟到达」的子图上枚举全部最短路径，
    * 因此换乘点不同、或换乘次数不同但到达时刻相同的方案都会列出。
    */
-  routeDepartAll(fromGid, toGid, startSec) {
+  collectAll(fromGid, toGid, startSec) {
     const net = this.net;
-    if (fromGid === toGid) return [{ startSec, boardSec: startSec, arriveSec: startSec, rows: [] }];
-
     const startKey = key(fromGid, START, false);
     const bestCost = new Map([[startKey, { time: startSec, gap: 0, count: 0 }]]);
     const pq = new Heap((a, b) => cmpCost(a.cost, b.cost));
@@ -636,7 +653,7 @@ export class Router {
 
     let minArrive = Infinity;
     for (const [k, c] of bestCost) if (decodeKey(k).gid === toGid && c.time < minArrive) minArrive = c.time;
-    if (minArrive === Infinity) return [];
+    if (minArrive === Infinity) return { minArrive, plans: [] };
 
     // 先按无约束枚举（快），再滤掉重复经过车站的方案；
     // 只有「全部最快方案都要重复经过车站」时才带约束重新枚举（少见，代价可接受）
@@ -651,7 +668,7 @@ export class Router {
     // 并列最早到达时只保留最晚出发的方案（同一时刻到达，不必更早到站台）
     let latestBoard = -1;
     for (const p of plans) if (p.boardSec > latestBoard) latestBoard = p.boardSec;
-    return plans.filter((p) => p.boardSec === latestBoard);
+    return { minArrive, plans: plans.filter((p) => p.boardSec === latestBoard) };
   }
 
   relaxCost(best, pq, k, cost) {
