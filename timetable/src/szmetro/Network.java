@@ -206,7 +206,7 @@ public final class Network {
                 if (dirs[d] == null) continue;
                 boolean changed = false;
                 for (int i = 0; i < dirs[d].length; i++)
-                    if (dirs[d][i] < 4 * 3600) { dirs[d][i] += 86400; changed = true; }
+                    if (dirs[d][i] < 5 * 3600) { dirs[d][i] += 86400; changed = true; }
                 if (changed) {
                     Arrays.sort(dirs[d]);
                     int m = 0;

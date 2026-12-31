@@ -60,7 +60,7 @@ export class Network {
         const arr = dirs[d];
         if (!arr) continue;
         let changed = false;
-        for (let i = 0; i < arr.length; i++) if (arr[i] < 4 * 3600) { arr[i] += 86400; changed = true; }
+        for (let i = 0; i < arr.length; i++) if (arr[i] < 5 * 3600) { arr[i] += 86400; changed = true; }
         if (changed) arr.sort((a, b) => a - b);
       }
     }
